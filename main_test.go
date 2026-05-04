@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,6 +9,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 )
+
+type RequestStruct struct {
+	city      string
+	wantCount int
+}
 
 func TestCafeNegative(t *testing.T) {
 	handler := http.HandlerFunc(mainHandle)
@@ -46,5 +52,98 @@ func TestCafeWhenOk(t *testing.T) {
 		handler.ServeHTTP(response, req)
 
 		assert.Equal(t, http.StatusOK, response.Code)
+	}
+}
+
+func TestCafeCount(t *testing.T) {
+	handler := http.HandlerFunc(mainHandle)
+
+	requests := map[int]RequestStruct{
+		0: {
+			city:      "moscow",
+			wantCount: 0,
+		},
+		1: {
+			city:      "moscow",
+			wantCount: 1,
+		},
+		2: {
+			city:      "moscow",
+			wantCount: 2,
+		},
+		100: {
+			city:      "moscow",
+			wantCount: 100,
+		},
+	}
+
+	for key, value := range requests {
+		response := httptest.NewRecorder()
+		searchParams := fmt.Sprintf("/cafe?count=%d&city=%s", key, value.city)
+		req := httptest.NewRequest("GET", searchParams, nil)
+
+		handler.ServeHTTP(response, req)
+
+		maxCount := len(cafeList[value.city])
+		respCount := 0
+		wantCount := value.wantCount
+
+		responseString := strings.TrimSpace(response.Body.String())
+
+		if responseString != "" {
+			respCount = len(strings.Split(responseString, ","))
+		}
+
+		if wantCount > maxCount {
+			wantCount = maxCount
+		}
+
+		assert.Equal(t, wantCount, respCount)
+	}
+}
+
+func TestCafeSearch(t *testing.T) {
+	handler := http.HandlerFunc(mainHandle)
+
+	requests := map[string]RequestStruct{
+		"фасоль": {
+			city:      "moscow",
+			wantCount: 0,
+		},
+		"кофе": {
+			city:      "moscow",
+			wantCount: 2,
+		},
+		"вилка": {
+			city:      "moscow",
+			wantCount: 1,
+		},
+	}
+
+	for key, value := range requests {
+		response := httptest.NewRecorder()
+
+		searchParams := fmt.Sprintf("/cafe?city=%s&search=%s", value.city, key)
+		req := httptest.NewRequest("GET", searchParams, nil)
+
+		handler.ServeHTTP(response, req)
+
+		matchCount := 0
+		wantCount := value.wantCount
+
+		responseString := strings.TrimSpace(strings.ToLower(response.Body.String()))
+
+		if responseString != "" {
+			for _, rValue := range strings.Split(responseString, ",") {
+				for _, value := range cafeList[value.city] {
+					lcValue := strings.ToLower(value)
+					if strings.Contains(lcValue, rValue) {
+						matchCount++
+					}
+				}
+			}
+		}
+
+		assert.Equal(t, wantCount, matchCount)
 	}
 }
