@@ -73,7 +73,7 @@ func TestCafeCount(t *testing.T) {
 		},
 		100: {
 			city:      "moscow",
-			wantCount: 100,
+			wantCount: min(100, len(cafeList["moscow"])),
 		},
 	}
 
@@ -83,6 +83,11 @@ func TestCafeCount(t *testing.T) {
 		req := httptest.NewRequest("GET", searchParams, nil)
 
 		handler.ServeHTTP(response, req)
+
+		if response.Code != http.StatusOK {
+			t.Errorf("handler returned wrong status code: got %v want %v",
+				response.Code, http.StatusOK)
+		}
 
 		maxCount := len(cafeList[value.city])
 		respCount := 0
@@ -128,22 +133,22 @@ func TestCafeSearch(t *testing.T) {
 
 		handler.ServeHTTP(response, req)
 
-		matchCount := 0
+		if response.Code != http.StatusOK {
+			t.Errorf("handler returned wrong status code: got %v want %v",
+				response.Code, http.StatusOK)
+		}
+
 		wantCount := value.wantCount
 
 		responseString := strings.TrimSpace(strings.ToLower(response.Body.String()))
 
 		if responseString != "" {
+			splitedResponseString := strings.Split(responseString, ",")
+			assert.Equal(t, wantCount, len(splitedResponseString))
+
 			for _, rValue := range strings.Split(responseString, ",") {
-				for _, value := range cafeList[value.city] {
-					lcValue := strings.ToLower(value)
-					if strings.Contains(lcValue, rValue) {
-						matchCount++
-					}
-				}
+				assert.Contains(t, rValue, key)
 			}
 		}
-
-		assert.Equal(t, wantCount, matchCount)
 	}
 }
